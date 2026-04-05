@@ -15,6 +15,37 @@ import { logForDebugging } from '../../utils/debug.js'
 import { errorMessage } from '../../utils/errors.js'
 import { logError } from '../../utils/log.js'
 import { subprocessEnv } from '../../utils/subprocessEnv.js'
+
+/**
+ * Validates that a command string is safe for use with spawn().
+ * Rejects commands containing shell metacharacters or suspicious patterns
+ * that could indicate command injection attempts.
+ *
+ * @param command - The command to validate
+ * @throws {Error} If the command contains dangerous characters or patterns
+ */
+function validateCommand(command: string): void {
+  // Reject empty or whitespace-only commands
+  if (!command || !command.trim()) {
+    throw new Error('Command cannot be empty')
+  }
+
+  // Reject commands with shell metacharacters that could enable injection
+  // These characters have special meaning in shells and should not appear
+  // in a legitimate executable path
+  const dangerousChars = /[;|&$`\\<>(){}[\]!#*?~\n\r]/
+  if (dangerousChars.test(command)) {
+    throw new Error(
+      `Command contains potentially dangerous characters: ${command}`,
+    )
+  }
+
+  // Reject commands that start with a dash (could be interpreted as flags)
+  if (command.startsWith('-')) {
+    throw new Error(`Command cannot start with a dash: ${command}`)
+  }
+}
+
 /**
  * LSP client interface.
  */
@@ -94,6 +125,9 @@ export function createLSPClient(
       },
     ): Promise<void> {
       try {
+        // Validate command to prevent command injection
+        validateCommand(command)
+
         // 1. Spawn LSP server process
         process = spawn(command, args, {
           stdio: ['pipe', 'pipe', 'pipe'],
